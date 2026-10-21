@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bulk Order Manifest Builder</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -95,6 +96,25 @@
     flex-shrink:0;
   }
 
+  /* Manifest card header with Clear all button */
+  .manifest-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:18px;
+  }
+  .manifest-head h2{margin:0;}
+  .btn-danger-ghost{
+    background:transparent;
+    color:var(--red);
+    border:1.5px solid var(--red);
+    padding:8px 16px;
+    min-height:40px;
+    font-size:14px;
+  }
+  .btn-danger-ghost:hover{background:var(--error-bg);}
+
   /* Sender picker */
   .step-label{
     font-family:'Space Grotesk',sans-serif;
@@ -179,7 +199,7 @@
   }
   .paste-box .addbar{margin-top:12px;}
 
-  .category-tabs{display:flex;gap:10px;margin-bottom:16px;}
+  .category-tabs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;}
   .cat-btn{
     font-family:'Space Grotesk',sans-serif;
     font-weight:600;
@@ -500,15 +520,12 @@
     .sticky-bar-btn{flex:1;}
   }
 
-  /* Wide desktop: give the layout a bit more breathing room */
   @media (min-width:1440px){
     body{padding:40px 20px 120px;}
     .wrap{max-width:1160px;}
     h1{font-size:40px;}
   }
 
-  /* Tablet / narrow desktop window: keep two-up grids but let form fields stack
-     so labels and inputs don't get squeezed */
   @media (max-width:900px){
     .grid, .settings-grid{grid-template-columns:1fr;}
   }
@@ -566,11 +583,13 @@
     <div class="category-tabs" id="categoryTabs">
       <button type="button" class="cat-btn active" data-cat="drybox">Dry Box</button>
       <button type="button" class="cat-btn" data-cat="dehumidifier">Dehumidifier</button>
+      <button type="button" class="cat-btn" data-cat="rod">AIRDRY Rod</button>
       <button type="button" class="cat-btn" data-cat="adapter">Adapter</button>
       <button type="button" class="cat-btn" data-cat="custom">Other (Custom Size)</button>
     </div>
     <div class="sizes" id="sizePicker"></div>
     <div class="sizes" id="dehuPicker" style="display:none;"></div>
+    <div class="sizes" id="rodPicker" style="display:none;"></div>
     <div class="sizes" id="adapterPicker" style="display:none;"></div>
     <div class="grid" id="customPicker" style="display:none;">
       <div class="field full"><label>Product / item name <span class="req">*</span></label><input id="cust_label" placeholder="e.g. Camera Tripod"></div>
@@ -579,15 +598,15 @@
       <div class="field"><label>Height (cm) <span class="req">*</span></label><input id="cust_height" type="number" step="0.1" min="0" placeholder="e.g. 20"></div>
       <div class="field"><label>Weight (kg) <span class="req">*</span></label><input id="cust_weight" type="number" step="0.01" min="0" placeholder="e.g. 4.5"></div>
       <div class="field"><label>Item value ($)</label><input id="cust_value" type="number" step="0.01" min="0" placeholder="e.g. 60.00"></div>
-      <div class="field full"><label>Item description</label><input id="cust_desc" placeholder="Optional — defaults to product name"></div>
+      <div class="field full"><label>Item description</label><input id="cust_desc" placeholder="Optional, defaults to product name"></div>
     </div>
   </div>
 
   <div class="card">
     <h2><span class="n">3</span>Receiver details</h2>
-    <div class="field" style="margin-bottom:22px;"><label>Reference number <span class="req">*</span></label><input id="r_ref" placeholder="e.g. 18L-DBSG20260713145042"></div>
+    <div class="field" style="margin-bottom:22px;"><label>Reference number <span class="req">*</span></label><input id="r_ref" placeholder="e.g. 18L-DBSG20261001115607 (saved as 18L20261001115607)"></div>
     <div class="paste-box">
-      <label for="r_paste">Paste customer message <span class="paste-hint">— paste their name, address, postal code and phone number, and we'll sort it into the fields below</span></label>
+      <label for="r_paste">Paste customer message <span class="paste-hint">(paste their name, address, postal code and phone number, and we'll sort it into the fields below)</span></label>
       <textarea id="r_paste" placeholder="e.g.
 John Doe *
 XXXXXX Address
@@ -613,9 +632,12 @@ Singapore 529541
   </div>
 
   <div class="card" id="manifestCard">
-    <h2><span class="n">4</span>Manifest</h2>
+    <div class="manifest-head">
+      <h2><span class="n">4</span>Manifest</h2>
+      <button class="btn-danger-ghost" id="clearAllBtn" type="button" style="display:none;">Clear all</button>
+    </div>
     <div id="summaryArea"></div>
-    <div id="manifestArea"><div class="manifest-empty">No orders added yet — pick a size and add your first order above.</div></div>
+    <div id="manifestArea"><div class="manifest-empty">No orders added yet. Pick a size and add your first order above.</div></div>
   </div>
 
 </div>
@@ -656,12 +678,16 @@ function populateCodeSelect(sel, defaultCode){
 }
 function isValidPostal(v){ return /^[0-9]{6}$/.test(v); }
 
-// One color for all Dry Box labels, a different color for all Dehumidifier labels
+// Escape text before it goes into innerHTML, so names or addresses with < > & " ' show as typed
+function esc(v){
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 const DRYBOX_COLOR = '#B5651D';
 const DEHU_COLOR = '#1D5FA8';
+const ROD_COLOR = '#7A3E9D';
 const ADAPTER_COLOR = '#2F6B4F';
 
-// Strip whitespace automatically from contact number fields (typed or pasted)
 function stripSpacesOnInput(el){
   el.addEventListener('input', () => {
     const cleaned = el.value.replace(/\s+/g, '');
@@ -669,7 +695,6 @@ function stripSpacesOnInput(el){
   });
 }
 
-// Highlight a required field red when it's left empty; clear the highlight once filled in
 function attachRequiredValidation(ids){
   ids.forEach(id => {
     const el = document.getElementById(id);
@@ -682,10 +707,9 @@ function attachRequiredValidation(ids){
   });
 }
 
-// Checks required fields on submit attempt; marks empty ones red and focuses the first
 function triggerBlink(el){
   el.classList.remove('input-blink');
-  void el.offsetWidth; // force reflow so the animation restarts even if it just ran
+  void el.offsetWidth;
   el.classList.add('input-blink');
 }
 
@@ -721,45 +745,35 @@ function clearFieldErrors(ids){
 let selectedSize = null;
 let selectedCategory = 'drybox';
 let selectedDehuVariant = null;
+let selectedRod = null;
 let orders = [];
 let editingOrderIdx = null;
 let refPrefix = '';
 
-// Reference number: always uppercase as typed
 const refInput = document.getElementById('r_ref');
 refInput.addEventListener('input', () => {
   const upper = refInput.value.toUpperCase();
   if(upper !== refInput.value) refInput.value = upper;
 });
 
-// Dry box selections auto-prefix the reference number (e.g. "18L-"); dehumidifiers clear it
 function setRefPrefix(newPrefix){
-  let val = refInput.value;
-  if(refPrefix && val.startsWith(refPrefix)){
-    val = val.slice(refPrefix.length);
+  let val = refInput.value.trim();
+  const dashIdx = val.indexOf('-');
+  if(dashIdx !== -1){
+    val = val.slice(dashIdx + 1);
   }
   refInput.value = (newPrefix + val).toUpperCase();
   refPrefix = newPrefix;
 }
 
-// Shortens a reference number for display in the manifest table: if it contains
-// "DBSG" followed by a long run of digits, keep only the first 4 digits after DBSG.
-// e.g. "18L-DBSG20260713145042" -> "18L-DBSG2026". The full reference is kept
-// everywhere else (form field, Excel export) — this only affects what's shown here.
-function formatRefForDisplay(ref){
-  const dashIdx = ref.indexOf('-');
-  let header = '';
-  let rest = ref;
-  if(dashIdx !== -1){
-    header = ref.slice(0, dashIdx + 1);
-    rest = ref.slice(dashIdx + 1);
-  }
-  const digitsOnly = rest.replace(/\D/g, '');
-  return header + 'DBSG' + digitsOnly.slice(-4);
+// Final reference format for the manifest table and the Excel export:
+// remove "DBSG" and every dash, keep every digit.
+// e.g. "1C2R-DBSG20261001115642" -> "1C2R20261001115642"
+function formatRef(ref){
+  return ref.replace(/DBSG/gi, '').replace(/-/g, '').replace(/\s+/g, '');
 }
 
 // ---- Senders (preloaded) ----
-// Each record is one address. Multiple records can share the same person name.
 let senders = [
   {name:'Mazlan', code:'+65', contact:'88977830', postal:'169204', address:'1092 Lower Delta Road, #04-09', country:'Singapore'},
   {name:'Mazlan', code:'+65', contact:'88977830', postal:'169204', address:'1093 Lower Delta Rd, #04-01, Singapore 169204', country:'Singapore'},
@@ -770,7 +784,6 @@ let senders = [
   {name:'Huiyi',  code:'+65', contact:'89334147', postal:'169204', address:'1092 Lower Delta Road, #04-09', country:'Singapore'},
   {name:'Huiyi',  code:'+65', contact:'89334147', postal:'169204', address:'1093 Lower Delta Rd, #04-01, Singapore 169204', country:'Singapore'},
 ];
-// Default pickup address per person: Mazlan & JY default to Warehouse (1092), Issac & Huiyi default to Office (1093)
 const DEFAULT_ADDRESS_FOR_PERSON = {Mazlan:'Warehouse', JY:'Warehouse', Issac:'Office', Huiyi:'Office'};
 function defaultSenderIdxFor(name){
   const wanted = DEFAULT_ADDRESS_FOR_PERSON[name];
@@ -778,7 +791,7 @@ function defaultSenderIdxFor(name){
   return idx !== -1 ? idx : senders.findIndex(s => s.name === name);
 }
 let selectedPersonName = senders[0].name;
-let selectedSenderIdx = 0; // set to the correct default just below, once addressDisplayLabel is defined
+let selectedSenderIdx = 0;
 let editingSenderIdx = null;
 let addingAddressMode = false;
 
@@ -791,8 +804,6 @@ function uniquePersonNames(){
   return seen;
 }
 
-// Display-only label so 1092/1093 read as "Office"/"Warehouse" in the UI.
-// The underlying address text (used for the Excel export) is untouched.
 function addressDisplayLabel(address){
   if(address.includes('1093')) return 'Office';
   if(address.includes('1092')) return 'Warehouse';
@@ -802,18 +813,17 @@ function addressDisplayLabel(address){
 function renderSenders(){
   const locked = orders.length > 0;
 
-  // Step 1: person names
   personPicker.innerHTML = '';
   uniquePersonNames().forEach(name => {
     const btn = document.createElement('div');
     const isActive = name === selectedPersonName;
     btn.className = 'sender-btn' + (isActive ? ' active' : '') + (locked && !isActive ? ' locked' : '');
     const personRecord = senders.find(s => s.name === name);
-    btn.innerHTML = `<div class="lbl">${name}</div>
-      <div class="dims">${personRecord.code} ${personRecord.contact}</div>`;
+    btn.innerHTML = `<div class="lbl">${esc(name)}</div>
+      <div class="dims">${esc(personRecord.code)} ${esc(personRecord.contact)}</div>`;
     btn.addEventListener('click', () => {
       if(locked && !isActive){
-        alert('This manifest already has orders under ' + selectedPersonName + '. Every order in one manifest must use the same sender — remove all orders first if you need to switch.');
+        alert('This manifest already has orders under ' + selectedPersonName + '. Every order in one manifest must use the same sender. Remove all orders first if you need to switch.');
         return;
       }
       selectedPersonName = name;
@@ -823,7 +833,6 @@ function renderSenders(){
     personPicker.appendChild(btn);
   });
 
-  // Step 2: addresses belonging to the selected person
   addressPicker.innerHTML = '';
   senders.forEach((s, idx) => {
     if(s.name !== selectedPersonName) return;
@@ -831,12 +840,12 @@ function renderSenders(){
     const isActive = idx === selectedSenderIdx;
     btn.className = 'sender-btn' + (isActive ? ' active' : '') + (locked && !isActive ? ' locked' : '');
     btn.innerHTML = `<button type="button" class="sender-edit" title="Edit address" data-idx="${idx}">Edit</button>
-      <div class="lbl">${addressDisplayLabel(s.address)}</div>
-      <div class="dims">${s.address}<br>${s.postal}, ${s.country}</div>`;
+      <div class="lbl">${esc(addressDisplayLabel(s.address))}</div>
+      <div class="dims">${esc(s.address)}<br>${esc(s.postal)}, ${esc(s.country)}</div>`;
     btn.addEventListener('click', (e) => {
       if(e.target.closest('.sender-edit')) return;
       if(locked && !isActive){
-        alert("This manifest already has orders under this sender's address. Every order in one manifest must use the same sender — remove all orders first if you need to switch.");
+        alert("This manifest already has orders under this sender's address. Every order in one manifest must use the same sender. Remove all orders first if you need to switch.");
         return;
       }
       selectedSenderIdx = idx;
@@ -950,7 +959,7 @@ document.getElementById('saveSenderBtn').addEventListener('click', () => {
 
 // ---- Products: Dry Box ----
 const sizePicker = document.getElementById('sizePicker');
-Object.keys(PRODUCTS).forEach((size, colorIdx) => {
+Object.keys(PRODUCTS).forEach((size) => {
   const p = PRODUCTS[size];
   const btn = document.createElement('div');
   btn.className = 'size-btn';
@@ -968,7 +977,6 @@ Object.keys(PRODUCTS).forEach((size, colorIdx) => {
 });
 
 // ---- Products: Dehumidifier ----
-// Box size rule: 2 refills or fewer -> small box; 3+ refills -> large box.
 const DEHU_SMALL_BOX = {length:29, width:18, height:19};
 const DEHU_LARGE_BOX = {length:35, width:30, height:23};
 const DEHU_VARIANTS = [
@@ -980,7 +988,7 @@ const DEHU_VARIANTS = [
   {name:'Refill Only',              sku:'Refill',           value:18.00, refillCount:null, weight:0.5, box:DEHU_SMALL_BOX},
 ];
 const dehuPicker = document.getElementById('dehuPicker');
-DEHU_VARIANTS.forEach((variant, colorIdx) => {
+DEHU_VARIANTS.forEach((variant) => {
   const btn = document.createElement('div');
   btn.className = 'size-btn';
   btn.dataset.variant = variant.name;
@@ -991,11 +999,32 @@ DEHU_VARIANTS.forEach((variant, colorIdx) => {
     selectedDehuVariant = variant;
     document.querySelectorAll('#dehuPicker .size-btn').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
-    // Reference number prefix: "1CG{refill count}RF-" for charger sets,
-    // "RF{qty}-" for Refill Only (qty = how many loose refills, from the Item quantity field)
     updateDehuRefPrefix();
   });
   dehuPicker.appendChild(btn);
+});
+
+// ---- Products: AIRDRY Rod ----
+// Shipping box sizes per rod length. All rods ship at 2kg.
+const ROD_VARIANTS = [
+  {label:'AIRDRY 80cm Rod', short:'80cm', length:95, width:6, height:5, weight:2, value:0, desc:'AIRDRY 80cm Rod', prefix:'80R-'},
+  {label:'AIRDRY 55cm Rod', short:'55cm', length:66, width:6, height:5, weight:2, value:0, desc:'AIRDRY 55cm Rod', prefix:'55R-'},
+  {label:'AIRDRY 35cm Rod', short:'35cm', length:36, width:6, height:5, weight:2, value:0, desc:'AIRDRY 35cm Rod', prefix:'35R-'},
+];
+const rodPicker = document.getElementById('rodPicker');
+ROD_VARIANTS.forEach((rod) => {
+  const btn = document.createElement('div');
+  btn.className = 'size-btn';
+  btn.dataset.rod = rod.label;
+  btn.innerHTML = `<div class="lbl" style="color:${ROD_COLOR};">${rod.short} Rod</div>
+    <div class="dims">${rod.length}×${rod.width}×${rod.height}cm · ${rod.weight}kg</div>`;
+  btn.addEventListener('click', () => {
+    selectedRod = rod;
+    document.querySelectorAll('#rodPicker .size-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    setRefPrefix(rod.prefix);
+  });
+  rodPicker.appendChild(btn);
 });
 
 // ---- Products: Adapter ----
@@ -1012,7 +1041,7 @@ const adapterPicker = document.getElementById('adapterPicker');
     selectedAdapter = true;
     document.querySelectorAll('#adapterPicker .size-btn').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
-    setRefPrefix('ADPT-');
+    setRefPrefix('ADP-');
   });
   adapterPicker.appendChild(btn);
 })();
@@ -1021,24 +1050,28 @@ function updateDehuRefPrefix(){
   const variant = selectedDehuVariant;
   if(!variant) return;
   if(variant.refillCount){
-    setRefPrefix(`1CG${variant.refillCount}RF-`);
+    setRefPrefix(`1C${variant.refillCount}R-`);
   } else {
     setRefPrefix(`RF1-`);
   }
 }
 
+// Show one product picker and its tab, hide the rest
+const PICKER_IDS = {drybox:'sizePicker', dehumidifier:'dehuPicker', rod:'rodPicker', adapter:'adapterPicker', custom:'customPicker'};
+function showCategory(cat){
+  selectedCategory = cat;
+  document.querySelectorAll('.cat-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+  Object.entries(PICKER_IDS).forEach(([key, id]) => {
+    document.getElementById(id).style.display = key === cat ? 'grid' : 'none';
+  });
+}
+
 document.getElementById('categoryTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.cat-btn');
   if(!btn) return;
-  selectedCategory = btn.dataset.cat;
-  document.querySelectorAll('.cat-btn').forEach(b=>b.classList.remove('active'));
-  btn.classList.add('active');
-  document.getElementById('sizePicker').style.display = selectedCategory === 'drybox' ? 'grid' : 'none';
-  document.getElementById('dehuPicker').style.display = selectedCategory === 'dehumidifier' ? 'grid' : 'none';
-  document.getElementById('adapterPicker').style.display = selectedCategory === 'adapter' ? 'grid' : 'none';
-  document.getElementById('customPicker').style.display = selectedCategory === 'custom' ? 'grid' : 'none';
+  showCategory(btn.dataset.cat);
   if(selectedCategory === 'custom'){
-    setRefPrefix('CUST-');
+    setRefPrefix('');
   }
 });
 
@@ -1048,16 +1081,12 @@ attachRequiredValidation(['r_ref','r_name','r_contact','r_postal','r_address']);
 
 // ---- Paste & auto-sort customer details ----
 function parseCustomerPaste(text){
-  // Split on both newlines AND commas so this handles multi-line pastes
-  // ("Jo\nAddress\nSingapore 123456\n+65...") as well as single-line,
-  // comma-separated pastes ("Name, Address, Singapore 123456, +65...").
   const rawLines = text.split(/\r?\n/)
     .flatMap(line => line.split(','))
     .map(l => l.trim())
     .filter(Boolean);
   if(!rawLines.length) return null;
 
-  // Postal code: an isolated 6-digit number (Singapore postal codes are always 6 digits)
   let postal = '';
   let postalLineIdx = -1;
   rawLines.forEach((line, idx) => {
@@ -1066,8 +1095,6 @@ function parseCustomerPaste(text){
     if(m){ postal = m[0]; postalLineIdx = idx; }
   });
 
-  // Phone number: a segment made up ONLY of phone-like characters (digits, +, -, (), spaces)
-  // — this avoids mistaking an address segment that happens to contain several digits for a phone number.
   let phoneCode = '+65';
   let phoneNumber = '';
   let phoneLineIdx = -1;
@@ -1077,10 +1104,6 @@ function parseCustomerPaste(text){
     const digits = line.replace(/\D/g, '');
     if(looksLikePhone && digits.length >= 7 && digits.length <= 15){
       phoneLineIdx = idx;
-      // Singapore local numbers are 8 digits. If there's a "+", or the digit count
-      // is longer than a bare local number, try to match a known country code prefix
-      // (e.g. "6588978126" -> +65, 88978126). A plain 8-digit run is left as-is so a
-      // normal local number never gets mistaken for one with an embedded code.
       if(line.includes('+') || digits.length !== 8){
         const sortedCodes = [...COUNTRY_CODES].sort((a, b) => b.code.length - a.code.length);
         const matchedCode = sortedCodes.find(c => digits.startsWith(c.code.slice(1)));
@@ -1099,18 +1122,14 @@ function parseCustomerPaste(text){
     }
   });
 
-  // Name: first remaining segment, with trailing markers like "*" trimmed off
   const nameLineIdx = rawLines.findIndex((line, idx) => idx !== postalLineIdx && idx !== phoneLineIdx);
   const name = nameLineIdx !== -1 ? rawLines[nameLineIdx].replace(/[\*\s]+$/, '').trim() : '';
 
-  // Address: whatever segments are left over, rejoined
   let addressLines = rawLines.filter((line, idx) => idx !== nameLineIdx && idx !== postalLineIdx && idx !== phoneLineIdx);
   if(postalLineIdx !== -1){
     const leftover = rawLines[postalLineIdx].replace(/singapore/i, '').replace(postal, '').replace(/[,\s]+$/, '').trim();
     if(leftover) addressLines.push(leftover);
   }
-  // Drop bare "Singapore" segments (redundant on its own — country is implied) and
-  // de-duplicate repeated segments — common artifacts when an address is copied from a form.
   addressLines = addressLines.filter(l => l.toLowerCase() !== 'singapore');
   const seenSegments = new Set();
   addressLines = addressLines.filter(l => {
@@ -1135,7 +1154,7 @@ function runPasteParse(){
   const pasteEl = document.getElementById('r_paste');
   const parsed = parseCustomerPaste(pasteEl.value);
   if(!parsed || (!parsed.name && !parsed.address && !parsed.postal && !parsed.phoneNumber)){
-    alert("Couldn't find enough details in that paste — please check the fields below manually.");
+    alert("Couldn't find enough details in that paste. Please check the fields below manually.");
     pasteEl.scrollIntoView({behavior:'smooth', block:'center'});
     pasteEl.classList.add('input-error');
     return;
@@ -1149,7 +1168,6 @@ function runPasteParse(){
   if(parsed.postal) setParsedFieldValue('r_postal', parsed.postal);
   if(parsed.address) setParsedFieldValue('r_address', parsed.address);
 
-  // Anything the paste couldn't fill in? Flag it red and jump straight to it.
   const stillMissing = ['r_name','r_contact','r_postal','r_address'].filter(id => !document.getElementById(id).value.trim());
   if(stillMissing.length){
     stillMissing.forEach(id => document.getElementById(id).classList.add('input-error'));
@@ -1174,55 +1192,48 @@ document.getElementById('clearBtn').addEventListener('click', () => {
   refPrefix = '';
   document.getElementById('addBtn').textContent = 'Add order to manifest';
 
-  // Reset product selection so the next order starts from a clean slate
   selectedSize = null;
   selectedDehuVariant = null;
+  selectedRod = null;
   selectedAdapter = false;
-  document.querySelectorAll('#sizePicker .size-btn, #dehuPicker .size-btn, #adapterPicker .size-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#sizePicker .size-btn, #dehuPicker .size-btn, #rodPicker .size-btn, #adapterPicker .size-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('productCard').classList.remove('card-blink');
   ['cust_label','cust_length','cust_width','cust_height','cust_weight','cust_value','cust_desc'].forEach(id => {
     document.getElementById(id).value = '';
   });
 
-  // Clear the paste box too, now that its contents have been used
   const pasteEl = document.getElementById('r_paste');
   pasteEl.value = '';
   pasteEl.classList.remove('input-error');
 });
 
+function flagMissingProduct(msg){
+  document.getElementById('productCard').scrollIntoView({behavior:'smooth', block:'center'});
+  triggerCardBlink(document.getElementById('productCard'));
+  alert(msg);
+}
+
 document.getElementById('addBtn').addEventListener('click', () => {
-  // Validate the text fields first so a missing field always gets scrolled to and
-  // highlighted, even if a product hasn't been picked yet.
   if(!validateRequired(['r_ref','r_name','r_contact','r_postal','r_address'])){
     return;
   }
 
   let productData;
   if(selectedCategory === 'drybox'){
-    if(!selectedSize){
-      document.getElementById('productCard').scrollIntoView({behavior:'smooth', block:'center'});
-      triggerCardBlink(document.getElementById('productCard'));
-      alert('Pick a box size first.');
-      return;
-    }
+    if(!selectedSize){ flagMissingProduct('Pick a box size first.'); return; }
     productData = { label: selectedSize, ...PRODUCTS[selectedSize] };
   } else if(selectedCategory === 'dehumidifier'){
-    if(!selectedDehuVariant){
-      document.getElementById('productCard').scrollIntoView({behavior:'smooth', block:'center'});
-      triggerCardBlink(document.getElementById('productCard'));
-      alert('Pick a dehumidifier variant first.');
-      return;
-    }
+    if(!selectedDehuVariant){ flagMissingProduct('Pick a dehumidifier variant first.'); return; }
     const variant = selectedDehuVariant;
     productData = { label: variant.name, length: variant.box.length, width: variant.box.width, height: variant.box.height,
       weight: variant.weight, value: variant.value, desc: variant.name };
+  } else if(selectedCategory === 'rod'){
+    if(!selectedRod){ flagMissingProduct('Pick a rod size first.'); return; }
+    const rod = selectedRod;
+    productData = { label: rod.label, length: rod.length, width: rod.width, height: rod.height,
+      weight: rod.weight, value: rod.value, desc: rod.desc };
   } else if(selectedCategory === 'adapter'){
-    if(!selectedAdapter){
-      document.getElementById('productCard').scrollIntoView({behavior:'smooth', block:'center'});
-      triggerCardBlink(document.getElementById('productCard'));
-      alert('Pick the adapter first.');
-      return;
-    }
+    if(!selectedAdapter){ flagMissingProduct('Pick the adapter first.'); return; }
     productData = { ...ADAPTER_PRODUCT };
   } else {
     const custLabel = document.getElementById('cust_label').value.trim();
@@ -1233,9 +1244,7 @@ document.getElementById('addBtn').addEventListener('click', () => {
     const custValue = parseFloat(document.getElementById('cust_value').value) || 0;
     const custDesc = document.getElementById('cust_desc').value.trim();
     if(!custLabel || !(custLength > 0) || !(custWidth > 0) || !(custHeight > 0) || !(custWeight > 0)){
-      document.getElementById('productCard').scrollIntoView({behavior:'smooth', block:'center'});
-      triggerCardBlink(document.getElementById('productCard'));
-      alert('Fill in the product name, length, width, height, and weight first.');
+      flagMissingProduct('Fill in the product name, length, width, height, and weight first.');
       return;
     }
     productData = { label: custLabel, length: custLength, width: custWidth, height: custHeight,
@@ -1253,6 +1262,20 @@ document.getElementById('addBtn').addEventListener('click', () => {
     document.getElementById('r_postal').scrollIntoView({behavior:'smooth', block:'center'});
     triggerBlink(document.getElementById('r_postal'));
     alert('Receiver postal code must be exactly 6 digits.');
+    return;
+  }
+  const refBody = ref.includes('-') ? ref.slice(ref.indexOf('-') + 1) : ref;
+  if(!/\d/.test(refBody)){
+    const refEl = document.getElementById('r_ref');
+    refEl.classList.add('input-error');
+    refEl.scrollIntoView({behavior:'smooth', block:'center'});
+    refEl.focus();
+    triggerBlink(refEl);
+    alert('Add the order number after the prefix, e.g. 18L-DBSG20261001115607.');
+    return;
+  }
+  const dupIdx = orders.findIndex((o, i) => i !== editingOrderIdx && formatRef(o.ref) === formatRef(ref));
+  if(dupIdx !== -1 && !confirm(`Order #${dupIdx + 1} already uses reference ${formatRef(ref)}. Add this order anyway?`)){
     return;
   }
   const order = {
@@ -1285,7 +1308,7 @@ function highlightAddedRow(idx){
   if(!row) return;
   row.scrollIntoView({behavior:'smooth', block:'center'});
   row.classList.remove('row-flash-success');
-  void row.offsetWidth; // restart animation if it just played
+  void row.offsetWidth;
   row.classList.add('row-flash-success');
   setTimeout(() => row.classList.remove('row-flash-success'), 1700);
 }
@@ -1304,39 +1327,31 @@ function editOrder(idx){
   selectedPersonName = (senders[o.senderIdx] || senders[0]).name;
   renderSenders();
 
-  // Try to reselect matching product size/variant
   const matchedDehu = DEHU_VARIANTS.find(v => v.name === o.size);
+  const matchedRod = ROD_VARIANTS.find(r => r.label === o.size);
   if(PRODUCTS[o.size]){
-    selectedCategory = 'drybox';
+    showCategory('drybox');
     selectedSize = o.size;
     refPrefix = o.size.toUpperCase() + '-';
-    document.querySelectorAll('.cat-btn').forEach(b=>b.classList.toggle('active', b.dataset.cat==='drybox'));
-    document.getElementById('sizePicker').style.display = 'grid';
-    document.getElementById('dehuPicker').style.display = 'none';
-    document.getElementById('customPicker').style.display = 'none';
     document.querySelectorAll('#sizePicker .size-btn').forEach(b=>b.classList.toggle('active', b.dataset.size===o.size));
   } else if(matchedDehu){
-    selectedCategory = 'dehumidifier';
+    showCategory('dehumidifier');
     selectedDehuVariant = matchedDehu;
-    refPrefix = matchedDehu.refillCount ? `1CG${matchedDehu.refillCount}RF-` : `RF${o.qty}-`;
-    document.querySelectorAll('.cat-btn').forEach(b=>b.classList.toggle('active', b.dataset.cat==='dehumidifier'));
-    document.getElementById('sizePicker').style.display = 'none';
-    document.getElementById('dehuPicker').style.display = 'grid';
-    document.getElementById('customPicker').style.display = 'none';
+    refPrefix = matchedDehu.refillCount ? `1C${matchedDehu.refillCount}R-` : `RF${o.qty}-`;
     document.querySelectorAll('#dehuPicker .size-btn').forEach(b=>b.classList.toggle('active', b.dataset.variant===o.size));
+  } else if(matchedRod){
+    showCategory('rod');
+    selectedRod = matchedRod;
+    refPrefix = matchedRod.prefix;
+    document.querySelectorAll('#rodPicker .size-btn').forEach(b=>b.classList.toggle('active', b.dataset.rod===o.size));
   } else if(o.size === ADAPTER_PRODUCT.label){
-    selectedCategory = 'adapter';
+    showCategory('adapter');
     selectedAdapter = true;
-    refPrefix = 'ADPT-';
-    document.querySelectorAll('.cat-btn').forEach(b=>b.classList.toggle('active', b.dataset.cat==='adapter'));
-    document.getElementById('sizePicker').style.display = 'none';
-    document.getElementById('dehuPicker').style.display = 'none';
-    document.getElementById('adapterPicker').style.display = 'grid';
-    document.getElementById('customPicker').style.display = 'none';
+    refPrefix = 'ADP-';
     document.querySelectorAll('#adapterPicker .size-btn').forEach(b=>b.classList.add('active'));
   } else {
-    selectedCategory = 'custom';
-    refPrefix = 'CUST-';
+    showCategory('custom');
+    refPrefix = '';
     document.getElementById('cust_label').value = o.size;
     document.getElementById('cust_length').value = o.length;
     document.getElementById('cust_width').value = o.width;
@@ -1344,10 +1359,6 @@ function editOrder(idx){
     document.getElementById('cust_weight').value = o.weight;
     document.getElementById('cust_value').value = o.value;
     document.getElementById('cust_desc').value = o.desc;
-    document.querySelectorAll('.cat-btn').forEach(b=>b.classList.toggle('active', b.dataset.cat==='custom'));
-    document.getElementById('sizePicker').style.display = 'none';
-    document.getElementById('dehuPicker').style.display = 'none';
-    document.getElementById('customPicker').style.display = 'grid';
   }
 
   document.getElementById('addBtn').textContent = 'Update order';
@@ -1364,6 +1375,18 @@ function removeOrder(idx){
   renderManifest();
 }
 
+// Remove every order in one step (single-row delete still works per row)
+document.getElementById('clearAllBtn').addEventListener('click', () => {
+  if(orders.length === 0) return;
+  const label = orders.length === 1 ? '1 order' : `${orders.length} orders`;
+  if(!confirm(`Remove all ${label} from the manifest? This cannot be undone.`)) return;
+  orders = [];
+  if(editingOrderIdx !== null){
+    document.getElementById('clearBtn').click();
+  }
+  renderManifest();
+});
+
 function renderSummary(){
   const area = document.getElementById('summaryArea');
   if(orders.length === 0){
@@ -1375,7 +1398,7 @@ function renderSummary(){
     counts[o.size] = (counts[o.size] || 0) + o.qty;
   });
   const items = Object.keys(counts).map(size =>
-    `<span class="s-item"><b>${counts[size]}</b> × ${size}</span>`
+    `<span class="s-item"><b>${counts[size]}</b> × ${esc(size)}</span>`
   ).join('');
   area.innerHTML = `<div class="summary-box">${items}</div>`;
 }
@@ -1387,24 +1410,25 @@ function renderManifest(){
   document.getElementById('downloadBtnSticky').disabled = orders.length === 0;
   document.getElementById('stickyBarCount').textContent = orders.length === 1 ? '1 order queued' : `${orders.length} orders queued`;
   stickyBar.classList.toggle('visible', orders.length > 0);
+  document.getElementById('clearAllBtn').style.display = orders.length > 0 ? 'inline-block' : 'none';
 
   renderSummary();
   renderSenders();
   if(orders.length === 0){
-    area.innerHTML = '<div class="manifest-empty">No orders added yet — pick a size and add your first order above.</div>';
+    area.innerHTML = '<div class="manifest-empty">No orders added yet. Pick a size and add your first order above.</div>';
     return;
   }
   let rows = orders.map((o,i)=>`
     <tr>
       <td class="num-cell">${i+1}</td>
-      <td><span class="tag">${o.size}</span></td>
+      <td><span class="tag">${esc(o.size)}</span></td>
       <td>
-        <div>${o.name}</div>
-        <div class="ref">${formatRefForDisplay(o.ref)}</div>
+        <div>${esc(o.name)}</div>
+        <div class="ref">${esc(formatRef(o.ref))}</div>
       </td>
-      <td>${o.code} ${o.contact}</td>
-      <td class="postal-cell">${o.postal}</td>
-      <td class="addr">${o.address}${o.mailbox ? ' · '+o.mailbox : ''}</td>
+      <td>${esc(o.code)} ${esc(o.contact)}</td>
+      <td class="postal-cell">${esc(o.postal)}</td>
+      <td class="addr">${esc(o.address)}${o.mailbox ? ' · '+esc(o.mailbox) : ''}</td>
       <td>
         <div class="row-actions">
           <button class="icon-btn edit-row" onclick="editOrder(${i})" title="Edit" aria-label="Edit order">
@@ -1422,8 +1446,6 @@ function renderManifest(){
   </table></div>`;
 }
 
-// Warn before an accidental refresh or tab close wipes queued orders or
-// anything the person has already started typing but not added yet.
 function hasUnsavedWork(){
   if(orders.length > 0) return true;
   const formIds = ['r_ref','r_name','r_contact','r_postal','r_address'];
@@ -1441,7 +1463,7 @@ function performDownload(){
     const s = senders[o.senderIdx] || senders[0];
     return [
       o.size, s.country, s.country, s.country, s.country,
-      formatRefForDisplay(o.ref), o.cod, s.name, `${s.code} ${s.contact}`, s.postal, s.address,
+      formatRef(o.ref), o.cod, s.name, `${s.code} ${s.contact}`, s.postal, s.address,
       '', o.name, `${o.code} ${o.contact}`, o.postal, o.address,
       o.mailbox, o.instr, o.length, o.width, o.height, o.weight,
       o.value, o.desc, o.qty, '件', o.insure
@@ -1461,7 +1483,6 @@ document.getElementById('fabAddProduct').addEventListener('click', () => {
   document.getElementById('productCard').scrollIntoView({behavior:'smooth', block:'start'});
 });
 
-// Only show the "jump to product" FAB once the Product section has scrolled out of view
 const fabBtn = document.getElementById('fabAddProduct');
 const productCardEl = document.getElementById('productCard');
 function updateFabVisibility(){

@@ -655,6 +655,7 @@ const PRODUCTS = {
   '18L': {length:32,   width:30,   height:35,   weight:3.65, value:75.0,   desc:'18L Dry Cabinet Box'},
   '30L': {length:35,   width:38,   height:50,   weight:7.9,  value:91.99,  desc:'30L Dry Cabinet Box'},
   '38L': {length:35,   width:38,   height:56,   weight:8.9,  value:125.0,  desc:'38L Dry Cabinet Box'},
+  '38C': {length:35,   width:38,   height:56,   weight:8.9,  value:125.0,  desc:'38C Dry Cabinet Box'},
   '55L': {length:38,   width:37.5, height:68.5, weight:11.66,value:216.52, desc:'55L Dry Cabinet Box'},
 };
 const HEADERS = ['Service Type','Receiver Country','Receiver Province','Receiver City','Receiver State',
@@ -775,6 +776,8 @@ function formatRef(ref){
 
 // ---- Senders (preloaded) ----
 let senders = [
+  {name:'Kevin',  code:'+65', contact:'96891318', postal:'169203', address:'1092 Lower Delta Road, #04-09', country:'Singapore'},
+  {name:'Kevin',  code:'+65', contact:'96891318', postal:'169204', address:'1093 Lower Delta Rd, #04-01, Singapore 169204', country:'Singapore'},
   {name:'Mazlan', code:'+65', contact:'88977830', postal:'169203', address:'1092 Lower Delta Road, #04-09', country:'Singapore'},
   {name:'Mazlan', code:'+65', contact:'88977830', postal:'169204', address:'1093 Lower Delta Rd, #04-01, Singapore 169204', country:'Singapore'},
   {name:'JY',     code:'+65', contact:'88269016', postal:'169203', address:'1092 Lower Delta Road, #04-09', country:'Singapore'},
@@ -784,7 +787,7 @@ let senders = [
   {name:'Huiyi',  code:'+65', contact:'89334147', postal:'169203', address:'1092 Lower Delta Road, #04-09', country:'Singapore'},
   {name:'Huiyi',  code:'+65', contact:'89334147', postal:'169204', address:'1093 Lower Delta Rd, #04-01, Singapore 169204', country:'Singapore'},
 ];
-const DEFAULT_ADDRESS_FOR_PERSON = {Mazlan:'Warehouse', JY:'Warehouse', Issac:'Office', Huiyi:'Office'};
+const DEFAULT_ADDRESS_FOR_PERSON = {Kevin:'Office', Mazlan:'Warehouse', JY:'Warehouse', Issac:'Office', Huiyi:'Office'};
 function defaultSenderIdxFor(name){
   const wanted = DEFAULT_ADDRESS_FOR_PERSON[name];
   const idx = senders.findIndex(s => s.name === name && addressDisplayLabel(s.address) === wanted);
